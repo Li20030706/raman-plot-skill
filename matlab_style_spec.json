@@ -1,0 +1,50 @@
+{
+  "font_name": "Arial",
+  "font_size_pt": 22,
+  "line_palette": [[255, 68, 171], [142, 156, 255], [130, 208, 255]],
+  "sample_color_index": {
+    "sample_20261023_1_a": 1,
+    "sample_20261023_1_b": 2,
+    "sample_20261029_1_a": 2,
+    "sample_20261029_1_b": 3,
+    "sample_20261029_2_a": 3,
+    "sample_20261029_2_b": 1
+  },
+  "sample_y_limits": {
+    "sample_20261023_1_a": [250.0, 2750.0],
+    "sample_20261023_1_b": [500.0, 3500.0],
+    "sample_20261029_1_a": [500.0, 2400.0],
+    "sample_20261029_1_b": [500.0, 2000.0],
+    "sample_20261029_2_a": [500.0, 3750.0]
+  },
+  "sample_idig_y_axes": {
+    "sample_20261023_1_a": 0.742,
+    "sample_20261023_1_b": 0.768,
+    "sample_20261029_1_a": 0.779,
+    "sample_20261029_1_b": 0.786,
+    "sample_20261029_2_a": 0.819
+  },
+  "line_width_pt": 2.2,
+  "x_limits": [1000.0, 2000.0],
+  "x_major_tick": 500.0,
+  "x_minor_tick": 250.0,
+  "axis_line_width_pt": 2.0,
+  "tick_direction": "out",
+  "major_tick_length_pt": 7.2,
+  "minor_tick_length_pt": 2.88,
+  "boxed_axes": true,
+  "y_ticks": "none",
+  "top_right_ticks": "none",
+  "canvas_in": [8.233333333333334, 6.976666666666667],
+  "axes_frame_in": [0.5566666666666666, 1.0633333333333332, 7.313333333333334, 5.886666666666667],
+  "x_label_extra_down_px": 34.0,
+  "y_label_extra_left_px": 26.0,
+  "legend_position": "northeast",
+  "legend_box": "off",
+  "legend_pad_right_in": 0.20333333333333334,
+  "legend_pad_top_in": 0.20666666666666667,
+  "idig_center_x_axes": 0.83,
+  "idig_center_y_axes": [0.74, 0.77, 0.8, 0.83, 0.86, 0.7],
+  "export_padding": "figure",
+  "dpi": 300
+}
