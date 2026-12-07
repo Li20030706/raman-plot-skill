@@ -10,7 +10,9 @@ Thumbs.db
 *.pdf
 *.emf
 *.opju
+*.fig
 *.oggu
+artifacts/
 *_fit.csv
 _check.png
 _preview.png

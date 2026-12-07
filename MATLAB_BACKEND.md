@@ -1,0 +1,94 @@
+# MATLAB headless backend prototype
+
+This branch adds a headless MATLAB renderer while keeping the existing Python/SciPy fit as the only source of `I_D/I_G`.
+
+## Run
+
+```bat
+D:\MATLAB\R2026a\bin\matlab.exe -batch "addpath('D:\project\raman-plot-skill'); matlab_raman_plot('C:\path\to\20261023-1-a.txt','20261023-1-a','OutputDir','D:\path\to\out','PythonExe','C:\path\to\python.exe')"
+```
+
+Outputs:
+
+- `<stem>.tif`: 300 dpi, 2470 x 2093 px for the calibrated reference style
+- `<stem>.fig`: editable MATLAB figure with the raw curve, axes, legend, and `I_D/I_G` text
+
+Existing `.tif` or `.fig` files are rejected before fitting. `Force`,true is available for explicit overwrite tests, but normal runs must use a new output stem or directory.
+
+## Fit contract
+
+`matlab_raman_plot.m` calls `matlab_fit_bridge.py`. The bridge calls the unchanged `raman_fit.recipe_A` and `raman_fit.sig2` functions:
+
+- full spectrum
+- free constant baseline
+- two Gaussians
+- D center 1280-1450 cm^-1, FWHM 40-400
+- G center 1500-1650 cm^-1, FWHM 30-200
+- `I_D/I_G = h_D / h_G`
+- two significant digits, round-half-even
+
+No fitted curve is drawn.
+
+## Reference-calibrated style
+
+The user-provided Origin TIFs differ from the older README description. The MATLAB prototype follows the actual TIFs:
+
+| Item | Calibrated value |
+|---|---|
+| Canvas | 2470 x 2093 px at 300 dpi |
+| Axes frame centers | x=167/2361 px, y=8/1774 px |
+| Axis/frame width | about 2 pt |
+| Font | Arial 22 pt |
+| X label | `Raman shift (cm^-1)` |
+| Y label | `Intensity (a.u.)` |
+| X limits | 1000-2000 cm^-1 |
+| X major ticks | 1000, 1500, 2000; outward; about 30 px |
+| X minor ticks | 1250, 1750; outward; about 12 px |
+| Y ticks/labels | hidden |
+| Top/right ticks | hidden; frame retained |
+| Curve width | 2.2 pt in MATLAB to match Origin's rendered stroke |
+| Curve colors | `#FF44AB`, `#8E9CFF`, `#82D0FF` |
+| Legend | upper right, no border, filename stem |
+| ID/IG | Arial 22 pt with subscripts, two significant digits |
+| Export | `exportgraphics`, 300 dpi, full calibrated canvas |
+
+The exact per-sample colors, Y limits, and annotation heights measured from the five reference TIFs are stored in `matlab_style_spec.json`. Unknown samples use the first palette color and automatic padded Y limits; `ColorIndex` and `YLim` can override them.
+
+## Visual overlap check
+
+Before export, the renderer hides the legend and `I_D/I_G` text, renders a probe image, and counts dark pixels under their original bounding boxes. It tries calibrated/automatic annotation heights and stops with an error if all candidates overlap the curve or axes. The check is fail-closed: a missing probe or failed render is an error.
+
+## Verification
+
+```bat
+python -m unittest discover -s tests -v
+```
+
+The integration test checks:
+
+- Python/SciPy bridge returns `0.68` for the deterministic synthetic spectrum
+- MATLAB runs headlessly and writes TIF + FIG
+- TIF is 2470 x 2093 px at 300 dpi
+- expected curve color is present
+- visual overlap check passes
+- existing outputs are unchanged when overwrite is attempted
+- all five real reference samples render with the expected ratios and colors
+
+Latest local self-test: `3 tests, 97.117 s, OK`. This is developer self-test evidence, not independent acceptance.
+
+| Sample | Python/SciPy raw ratio | Reported | Curve pixels within 2 px of reference |
+|---|---:|---:|---:|
+| 20261023-1-a | 0.678963 | 0.68 | 98.9% |
+| 20261023-1-b | 0.664138 | 0.66 | 97.8% |
+| 20261029-1-a | 0.934792 | 0.93 | 98.3% |
+| 20261029-1-b | 0.900151 | 0.90 | 98.6% |
+| 20261029-2-a | 0.416281 | 0.42 | 98.9% |
+
+All five MATLAB TIFs are 2470 x 2093 px at 300 dpi. Measured ink margins are `[25, 3, 10, 9]` px (left, top, right, bottom), versus `[25, 4, 11, 9]` px in the references. The no-reference sample `20261029-2-b` also renders successfully with `I_D/I_G=0.55`.
+
+## Current limitations
+
+- Pixel-level acceptance is pending independent review by `Raman 验收`.
+- MATLAB and Origin use different text rasterizers; Arial metrics and anti-aliasing can differ slightly even at the same nominal point size.
+- The five reference Y limits and annotation heights are calibrated per sample. New spectra use documented fallbacks until more references are available.
+- The editable source file is `.fig`; this backend does not create or modify `.opju` projects.
