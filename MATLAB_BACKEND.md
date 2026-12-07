@@ -39,24 +39,32 @@ The user-provided Origin TIFs differ from the older README description. The MATL
 | Axes frame centers | x=167/2361 px, y=8/1774 px |
 | Axis/frame width | about 2 pt |
 | Font | Arial 22 pt |
-| X label | `Raman shift (cm^-1)` |
+| X label | `Raman Shift (cm^-1)` |
 | Y label | `Intensity (a.u.)` |
 | X limits | 1000-2000 cm^-1 |
 | X major ticks | 1000, 1500, 2000; outward; about 30 px |
 | X minor ticks | 1250, 1750; outward; about 12 px |
 | Y ticks/labels | hidden |
 | Top/right ticks | hidden; frame retained |
-| Curve width | 2.2 pt in MATLAB to match Origin's rendered stroke |
+| Curve width | 2.0 pt, matching the Origin line-width property |
 | Curve colors | `#FF44AB`, `#8E9CFF`, `#82D0FF` |
 | Legend | upper right, no border, filename stem |
 | ID/IG | Arial 22 pt with subscripts, two significant digits |
-| Export | `exportgraphics`, 300 dpi, full calibrated canvas |
+| Export | `exportgraphics`, 300 dpi, full calibrated canvas, TIFF LZW |
 
 The exact per-sample colors, Y limits, and annotation heights measured from the five reference TIFs are stored in `matlab_style_spec.json`. Unknown samples use the first palette color and automatic padded Y limits; `ColorIndex` and `YLim` can override them.
 
 ## Visual overlap check
 
 Before export, the renderer hides the legend and `I_D/I_G` text, renders a probe image, and counts dark pixels under their original bounding boxes. It tries calibrated/automatic annotation heights and stops with an error if all candidates overlap the curve or axes. The check is fail-closed: a missing probe or failed render is an error.
+
+## P1 fixes from independent acceptance
+
+- Default output directory now uses `[outputDir, ~] = fileparts(dataFile)` and falls back to the current folder for a bare filename.
+- The temporary FIG is reopened invisibly, switched to `Visible='on'`, and saved again so default `openfig` presents an editable figure.
+- The Python bridge estimates robust noise and rejects a missing/unresolved D or G peak before MATLAB creates any output. The error reports the missing peak and fitted heights.
+- TIFF output is rewritten with LZW compression and 300 dpi metadata.
+- X-title capitalization, per-sample legend offsets, the 2-a annotation height, and the 2.0 pt curve-width property are aligned with the references.
 
 ## Verification
 
@@ -72,23 +80,27 @@ The integration test checks:
 - expected curve color is present
 - visual overlap check passes
 - existing outputs are unchanged when overwrite is attempted
+- default output goes to the data directory and preflights existing files there
+- missing D-only/G-only spectra fail without leaving TIF/FIG files
+- saved FIG opens with `Visible='on'`, `Raman Shift` label, and 2.0 pt curve width
 - all five real reference samples render with the expected ratios and colors
 
-Latest local self-test: `3 tests, 97.117 s, OK`. This is developer self-test evidence, not independent acceptance.
+Latest local self-test: `5 tests, 177.664 s, OK`. This is developer self-test evidence, not independent acceptance.
 
 | Sample | Python/SciPy raw ratio | Reported | Curve pixels within 2 px of reference |
 |---|---:|---:|---:|
-| 20261023-1-a | 0.678963 | 0.68 | 98.9% |
-| 20261023-1-b | 0.664138 | 0.66 | 97.8% |
-| 20261029-1-a | 0.934792 | 0.93 | 98.3% |
-| 20261029-1-b | 0.900151 | 0.90 | 98.6% |
-| 20261029-2-a | 0.416281 | 0.42 | 98.9% |
+| 20261023-1-a | 0.678963 | 0.68 | 98.2% |
+| 20261023-1-b | 0.664138 | 0.66 | 97.0% |
+| 20261029-1-a | 0.934792 | 0.93 | 97.7% |
+| 20261029-1-b | 0.900151 | 0.90 | 97.9% |
+| 20261029-2-a | 0.416281 | 0.42 | 98.1% |
 
-All five MATLAB TIFs are 2470 x 2093 px at 300 dpi. Measured ink margins are `[25, 3, 10, 9]` px (left, top, right, bottom), versus `[25, 4, 11, 9]` px in the references. The no-reference sample `20261029-2-b` also renders successfully with `I_D/I_G=0.55`.
+All five MATLAB TIFs are 2470 x 2093 px at 300 dpi with LZW compression. Measured ink margins are `[25, 3, 10, 9]` px (left, top, right, bottom), versus `[25, 4, 11, 9]` px in the references. Legend right edges match exactly for four samples; `20261029-1-a` uses a safe fallback 15 px left of the reference to avoid curve overlap. The no-reference sample `20261029-2-b` also renders successfully with `I_D/I_G=0.55`.
 
 ## Current limitations
 
 - Pixel-level acceptance is pending independent review by `Raman 验收`.
 - MATLAB and Origin use different text rasterizers; Arial metrics and anti-aliasing can differ slightly even at the same nominal point size.
-- The five reference Y limits and annotation heights are calibrated per sample. New spectra use documented fallbacks until more references are available.
+- The five reference Y limits, annotation heights, and horizontal legend offsets are calibrated per sample. New spectra use documented fallbacks until more references are available.
+- `20261029-1-a` keeps a safe legend fallback because the exact reference position overlaps the curve in MATLAB's renderer.
 - The editable source file is `.fig`; this backend does not create or modify `.opju` projects.

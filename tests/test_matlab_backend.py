@@ -23,6 +23,12 @@ FIXTURES = Path(
         r"C:\Users\lunar\.dsh\bot\workspace\raman-matlab\fixtures\20261113-raman",
     )
 )
+EDGE_FIXTURES = Path(
+    os.environ.get(
+        "RAMAN_EDGE_FIXTURES",
+        r"D:\project\raman-acceptance-evidence\fixtures",
+    )
+)
 EXPECTED = {
     "20261023-1-a": ("0.68", [255, 68, 171]),
     "20261023-1-b": ("0.66", [142, 156, 255]),
@@ -36,10 +42,12 @@ def mquote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def run_matlab(code: str, timeout: int = 180) -> subprocess.CompletedProcess[str]:
+def run_matlab(
+    code: str, timeout: int = 180, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(MATLAB_EXE), "-batch", code],
-        cwd=ROOT,
+        cwd=cwd or ROOT,
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -72,7 +80,7 @@ def digest(path: Path) -> str:
 
 class MatlabBackendTests(unittest.TestCase):
     def test_synthetic_fit_bridge(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             data = Path(tmp) / "synthetic_raman_1350_1580.txt"
             x = np.linspace(1000.0, 2000.0, 2001)
             rng = np.random.default_rng(20261208)
@@ -97,7 +105,7 @@ class MatlabBackendTests(unittest.TestCase):
     def test_synthetic_render_and_overwrite_guard(self):
         data = ROOT / "examples" / "synthetic_raman_1350_1580.txt"
         self.assertTrue(data.is_file(), "Run examples/generate_synthetic.py first")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             out_dir = Path(tmp)
             result = render(data, "synthetic", out_dir)
             self.assertEqual(result["ratio_sig2"], "0.68")
@@ -114,8 +122,23 @@ class MatlabBackendTests(unittest.TestCase):
             with Image.open(tif) as im:
                 self.assertEqual(im.size, (2470, 2093))
                 self.assertEqual(tuple(round(v) for v in im.info["dpi"]), (300, 300))
+                self.assertEqual(im.info.get("compression"), "tiff_lzw")
                 arr = np.array(im.convert("RGB"))
             self.assertGreater(np.all(arr == [255, 68, 171], axis=2).sum(), 10000)
+
+            fig_proc = run_matlab(
+                f"f=openfig({mquote(str(fig))}); "
+                "ax=findall(f,'Type','axes','Visible','on'); "
+                "lines=findall(ax,'Type','line'); "
+                "counts=arrayfun(@(h)numel(h.XData),lines); "
+                "curve=lines(counts==max(counts)); "
+                "fprintf('FIG_CHECK visible=%s xlabel=%s linewidth=%.1f\\n',"
+                "f.Visible,ax.XLabel.String,curve(1).LineWidth); close(f);"
+            )
+            self.assertEqual(fig_proc.returncode, 0, fig_proc.stdout + fig_proc.stderr)
+            self.assertIn("visible=on", fig_proc.stdout)
+            self.assertIn("xlabel=Raman Shift (cm^{-1})", fig_proc.stdout)
+            self.assertIn("linewidth=2.0", fig_proc.stdout)
 
             before = (digest(tif), digest(fig))
             proc = run_matlab(
@@ -131,9 +154,63 @@ class MatlabBackendTests(unittest.TestCase):
             forced = render(data, "synthetic", out_dir, force=True)
             self.assertEqual(forced["ratio_sig2"], "0.68")
 
+    def test_default_output_dir_and_overwrite_preflight(self):
+        data = ROOT / "examples" / "synthetic_raman_1350_1580.txt"
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            data_dir = root / "data"
+            work_dir = root / "work"
+            data_dir.mkdir()
+            work_dir.mkdir()
+            local_data = data_dir / "synthetic.txt"
+            local_data.write_bytes(data.read_bytes())
+
+            proc = run_matlab(
+                f"addpath({mquote(str(ROOT))}); "
+                f"matlab_raman_plot({mquote(str(local_data))});",
+                cwd=work_dir,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertTrue((data_dir / "synthetic.tif").is_file())
+            self.assertTrue((data_dir / "synthetic.fig").is_file())
+            self.assertFalse((work_dir / "synthetic").exists())
+
+            before = (digest(data_dir / "synthetic.tif"), digest(data_dir / "synthetic.fig"))
+            blocked = run_matlab(
+                f"addpath({mquote(str(ROOT))}); "
+                f"matlab_raman_plot({mquote(str(local_data))});",
+                cwd=work_dir,
+            )
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("Refusing to overwrite", blocked.stdout + blocked.stderr)
+            self.assertEqual(before, (digest(data_dir / "synthetic.tif"), digest(data_dir / "synthetic.fig")))
+
+    @unittest.skipUnless(EDGE_FIXTURES.is_dir(), "Independent edge fixtures are not available")
+    def test_missing_peak_rejected_without_outputs(self):
+        for name, missing in (("edge_g_only.txt", "D"), ("edge_d_only.txt", "G")):
+            with self.subTest(name=name), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                root = Path(tmp)
+                data_dir = root / "data"
+                work_dir = root / "work"
+                data_dir.mkdir()
+                work_dir.mkdir()
+                local_data = data_dir / name
+                local_data.write_bytes((EDGE_FIXTURES / name).read_bytes())
+
+                proc = run_matlab(
+                    f"addpath({mquote(str(ROOT))}); "
+                    f"matlab_raman_plot({mquote(str(local_data))});",
+                    cwd=work_dir,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("missing or unresolved D/G peak", proc.stdout + proc.stderr)
+                self.assertIn(missing, proc.stdout + proc.stderr)
+                self.assertEqual(sorted(p.name for p in data_dir.iterdir()), [name])
+                self.assertFalse((work_dir / local_data.stem).exists())
+
     @unittest.skipUnless(FIXTURES.is_dir(), "Real Raman fixtures are not available")
     def test_real_reference_samples(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             out_dir = Path(tmp)
             for stem, (ratio, color) in EXPECTED.items():
                 with self.subTest(stem=stem):

@@ -11,7 +11,7 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
 % spectrum and the resulting I_D/I_G label.
 %
 % Outputs:
-%   <stem>.tif  - 300 dpi, tight content plus 0.25 inch padding
+%   <stem>.tif  - 300 dpi, reference-calibrated 2470 x 2093 canvas
 %   <stem>.fig  - editable MATLAB figure
 %
 % Existing outputs are rejected unless 'Force',true is explicitly supplied.
@@ -44,7 +44,10 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
     end
 
     if strlength(options.OutputDir) == 0
-        [~, outputDir] = fileparts(dataFile);
+        [outputDir, ~] = fileparts(dataFile);
+        if strlength(outputDir) == 0
+            outputDir = string(pwd);
+        end
     else
         outputDir = string(options.OutputDir);
     end
@@ -170,7 +173,7 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
 
     ax.FontName = style.font_name;
     ax.FontSize = style.font_size_pt;
-    ax.XLabel = xlabel(ax, 'Raman shift (cm^{-1})', ...
+    ax.XLabel = xlabel(ax, 'Raman Shift (cm^{-1})', ...
         'FontName', style.font_name, 'FontSize', style.font_size_pt, ...
         'Interpreter', 'tex');
     ax.YLabel = ylabel(ax, 'Intensity (a.u.)', ...
@@ -197,15 +200,11 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
         'FontName', style.font_name, 'FontSize', style.font_size_pt, ...
         'Interpreter', 'none');
     drawnow;
-    legendWidth = lgd.Position(3);
-    legendHeight = lgd.Position(4);
-    padX = style.legend_pad_right_in / workingSizeIn(1);
-    padY = style.legend_pad_top_in / workingSizeIn(2);
-    axesRightNorm = (axesLeftIn + axesWidthIn) / workingSizeIn(1);
-    axesTopNorm = (axesBottomIn + axesHeightIn) / workingSizeIn(2);
-    lgd.Position = [axesRightNorm - padX - legendWidth, ...
-                    axesTopNorm - padY - legendHeight, ...
-                    legendWidth, legendHeight];
+    [lgd, legendPadRightPx, legendOk] = place_legend_clear( ...
+        fig, lgd, ax, style, workingSizeIn, sampleKey);
+    if ~legendOk
+        error('ramanMatlab:LegendOverlap', 'No safe legend position was found.');
+    end
 
     overlayAx = axes('Parent', fig, 'Units', 'normalized', ...
         'Position', [0 0 1 1], 'Visible', 'off', ...
@@ -237,6 +236,9 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
     exportgraphics(fig, tempTif, 'ContentType', 'image', ...
         'Resolution', style.dpi, 'BackgroundColor', 'white', ...
         'Padding', style.export_padding, 'Units', 'inches');
+    rgb = imread(tempTif);
+    imwrite(rgb, tempTif, 'tif', 'Compression', 'lzw', ...
+        'Resolution', style.dpi, 'WriteMode', 'overwrite');
     savefig(fig, tempFig);
 
     info = imfinfo(tempTif);
@@ -265,11 +267,15 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
     fig.PaperPosition = [0 0 tifSizePx(1) / style.dpi tifSizePx(2) / style.dpi];
     fig.PaperSize = [tifSizePx(1) / style.dpi tifSizePx(2) / style.dpi];
     savefig(fig, tempFig);
+    editFig = openfig(tempFig, 'invisible');
+    editFig.Visible = 'on';
+    savefig(editFig, tempFig);
+    close(editFig);
 
     moved = {};
     try
         moved{end+1} = publish_noclobber(tempTif, tifPath, options.Force); %#ok<AGROW>
-        moved{end+1} = publish_noclobber(tempFig, figPath, options.Force); %#ok<AGROW>
+        moved{end+1} = publish_noclobber(tempFig, figPath, options.Force); %#ok<AGROW,NASGU>
     catch ME
         for k = 1:numel(moved)
             if isfile(moved{k})
@@ -288,12 +294,47 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
     result.tif = char(tifPath);
     result.fig = char(figPath);
     result.dpi = [dpiX dpiY];
+    result.tiff_compression = info.Compression;
     result.pixels = tifSizePx;
     result.ink_margins_px = inkMarginsPx;
     result.overlap_ok = overlapOk;
+    result.legend_pad_right_px = legendPadRightPx;
     result.overlap_report = overlapReport;
     result.style = style;
     fprintf('MATLAB_RESULT_JSON=%s\n', jsonencode(result));
+end
+
+
+function [lgd, chosenPadPx, ok] = place_legend_clear( ...
+        fig, lgd, ax, style, workingSizeIn, sampleKey)
+    defaultPadPx = style.legend_pad_right_in * style.dpi;
+    samplePadPx = defaultPadPx;
+    if isfield(style.sample_legend_pad_right_px, sampleKey)
+        samplePadPx = style.sample_legend_pad_right_px.(sampleKey);
+    end
+    candidates = [samplePadPx, 25, 40, defaultPadPx, 80];
+    legendWidth = lgd.Position(3);
+    legendHeight = lgd.Position(4);
+    axesRightNorm = (ax.Position(1) + ax.Position(3));
+    axesTopNorm = (ax.Position(2) + ax.Position(4));
+    padY = style.legend_pad_top_in / workingSizeIn(2);
+    ok = false;
+    chosenPadPx = candidates(end);
+    for k = 1:numel(candidates)
+        if k > 1 && any(candidates(k) == candidates(1:k-1))
+            continue;
+        end
+        padX = candidates(k) / (workingSizeIn(1) * style.dpi);
+        lgd.Position = [axesRightNorm - padX - legendWidth, ...
+                        axesTopNorm - padY - legendHeight, ...
+                        legendWidth, legendHeight];
+        drawnow;
+        [ok, ~] = check_overlap(fig, {lgd}, {'Legend'});
+        chosenPadPx = candidates(k);
+        if ok
+            return;
+        end
+    end
 end
 
 
@@ -307,7 +348,7 @@ function [txt, ok, report] = place_idig_clear(fig, txt, lgd, ax, style, yCandida
         figY = ax.Position(2) + axesY * ax.Position(4);
         txt.Position = [figX, figY, 0];
         drawnow;
-        [ok, report] = check_overlap(fig, {lgd, txt});
+        [ok, report] = check_overlap(fig, {lgd, txt}, {'Legend', 'I_D/I_G'});
         if ok
             return;
         end
@@ -315,19 +356,27 @@ function [txt, ok, report] = place_idig_clear(fig, txt, lgd, ax, style, yCandida
 end
 
 
-function [ok, report] = check_overlap(fig, handles)
+function [ok, report] = check_overlap(fig, handles, names)
+    if nargin < 3
+        if numel(handles) == 2
+            names = {'Legend', 'I_D/I_G'};
+        else
+            names = {'Legend'};
+        end
+    end
     ok = true;
     report = struct([]);
     savedVisible = cell(size(handles));
+    boxes = cell(size(handles));
     for k = 1:numel(handles)
         savedVisible{k} = handles{k}.Visible;
+        if isa(handles{k}, 'matlab.graphics.illustration.Legend')
+            boxes{k} = handles{k}.Position;
+        else
+            boxes{k} = handles{k}.Extent;
+        end
     end
     restoreVisibility = onCleanup(@() restore_handles(handles, savedVisible)); %#ok<NASGU>
-
-    lgd = handles{1};
-    txt = handles{2};
-    legendBox = lgd.Position;
-    textBox = txt.Extent;
     for k = 1:numel(handles)
         handles{k}.Visible = 'off';
     end
@@ -345,9 +394,7 @@ function [ok, report] = check_overlap(fig, handles)
            0.1140 * double(rgb(:,:,3));
     [h, w] = size(gray);
 
-    boxes = {legendBox, textBox};
-    names = {'Legend', 'I_D/I_G'};
-    for k = 1:2
+    for k = 1:numel(handles)
         b = boxes{k};
         x0 = floor(b(1) * w) - 4;
         x1 = ceil((b(1) + b(3)) * w) + 4;

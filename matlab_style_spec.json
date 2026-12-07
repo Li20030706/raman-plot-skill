@@ -22,9 +22,16 @@
     "sample_20261023_1_b": 0.768,
     "sample_20261029_1_a": 0.779,
     "sample_20261029_1_b": 0.786,
-    "sample_20261029_2_a": 0.819
+    "sample_20261029_2_a": 0.8275
   },
-  "line_width_pt": 2.2,
+  "sample_legend_pad_right_px": {
+    "sample_20261023_1_a": 43.0,
+    "sample_20261023_1_b": 18.0,
+    "sample_20261029_1_a": 10.0,
+    "sample_20261029_1_b": 49.0,
+    "sample_20261029_2_a": 32.0
+  },
+  "line_width_pt": 2.0,
   "x_limits": [1000.0, 2000.0],
   "x_major_tick": 500.0,
   "x_minor_tick": 250.0,
