@@ -187,7 +187,11 @@ class MatlabBackendTests(unittest.TestCase):
 
     @unittest.skipUnless(EDGE_FIXTURES.is_dir(), "Independent edge fixtures are not available")
     def test_missing_peak_rejected_without_outputs(self):
-        for name, missing in (("edge_g_only.txt", "D"), ("edge_d_only.txt", "G")):
+        for name, missing in (
+            ("edge_g_only.txt", "D"),
+            ("edge_d_only.txt", "G"),
+            ("edge_pure_noise.txt", "D, G"),
+        ):
             with self.subTest(name=name), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 root = Path(tmp)
                 data_dir = root / "data"
@@ -227,9 +231,40 @@ class MatlabBackendTests(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("ambiguous spectrum", proc.stdout + proc.stderr)
-            self.assertIn("1212.0", proc.stdout + proc.stderr)
+            self.assertIn("structured residual peak", proc.stdout + proc.stderr)
+            self.assertIn("1205.0", proc.stdout + proc.stderr)
             self.assertFalse((out_dir / "three.tif").exists())
             self.assertFalse((out_dir / "three.fig").exists())
+
+    @unittest.skipUnless(EDGE_FIXTURES.is_dir(), "Independent edge fixtures are not available")
+    def test_broad_overlap_positive_and_inside_three_peak_rejection(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            out_dir = Path(tmp)
+            broad = render(
+                EDGE_FIXTURES / "edge_valid_two_peak_guard_reject_68.txt",
+                "broad",
+                out_dir,
+            )
+            self.assertEqual(broad["ratio_sig2"], "4.3")
+            self.assertTrue((out_dir / "broad.tif").is_file())
+            self.assertTrue((out_dir / "broad.fig").is_file())
+
+            for name, peak_x in (
+                ("edge_three_peak_inside_d.txt", "1402.0"),
+                ("edge_three_peak_inside_g.txt", "1621.0"),
+            ):
+                with self.subTest(name=name):
+                    proc = run_matlab(
+                        f"addpath({mquote(str(ROOT))}); "
+                        f"matlab_raman_plot({mquote(str(EDGE_FIXTURES / name))},'inside',"
+                        f"'OutputDir',{mquote(str(out_dir))},"
+                        f"'PythonExe',{mquote(sys.executable)},'Force',true);"
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("structured residual peak", proc.stdout + proc.stderr)
+                    self.assertIn(peak_x, proc.stdout + proc.stderr)
+                    self.assertFalse((out_dir / "inside.tif").exists())
+                    self.assertFalse((out_dir / "inside.fig").exists())
 
     @unittest.skipUnless(EDGE_FIXTURES.is_dir(), "Independent edge fixtures are not available")
     def test_long_filename_legend_fallback(self):

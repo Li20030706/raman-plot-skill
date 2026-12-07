@@ -32,9 +32,9 @@ No fitted curve is drawn.
 The bridge applies two explicit scientific guards before rendering:
 
 - a target peak must exceed a numerical noise floor and have fitted amplitude SNR >= 5;
-- a prominent extra peak in the guard bands 1100-1279.999, 1450.001-1499.999, or 1660.001-1800 cm^-1 rejects the spectrum as ambiguous. The prominence threshold is `max(10*noise, 0.2*min(h_D,h_G))`.
+- after fitting, the 1000-2000 cm^-1 residual is scanned for structured local peaks. A residual peak rejects the spectrum when its width is at least 5 cm^-1 and its prominence exceeds `max(50*residual_noise, 0.05*min(h_D,h_G), 1e-6*data_span)`.
 
-These guards retain weak but resolved peaks while rejecting absent peaks and spectra outside the two-Gaussian D/G model.
+The residual rule replaces raw-spectrum guard bands. It retains broad overlapping D/G peaks and weak noisy spectra while rejecting unresolved extra peaks anywhere in the analysis interval, including inside the D and G windows.
 
 ## Reference-calibrated style
 
@@ -76,8 +76,14 @@ Before export, the renderer hides the legend and `I_D/I_G` text, renders a probe
 ### v4 boundary fixes
 
 - **Weak SNR:** replaced the fixed 10-sigma peak-height cutoff with numerical-floor plus fitted-amplitude SNR validation. The independent weak spectrum now renders as `0.49`.
-- **Three-peak ambiguity:** added explicit guard-band peak detection. `edge_three_peaks.txt` is rejected at 1212 cm^-1 before any TIF/FIG is written.
+- **Three-peak ambiguity:** added residual-structure detection. `edge_three_peaks.txt` is rejected at 1205 cm^-1 before any TIF/FIG is written.
 - **Long filenames:** legend layout now tries the original text first, then deterministic wraps at `_`/`-`, then font sizes 20/18/16/14 pt. `edge_duplicate_x` succeeds with a two-line 22 pt legend; real reference samples keep their original legend path.
+
+### v5 residual-rule fixes
+
+- **Broad D/G overlap:** the valid wide-D spectrum now renders `I_D/I_G=4.3`. Its largest structured residual prominence is 142 versus a 1249 threshold.
+- **Inside-window three peaks:** D-window and G-window extra peaks leave 35.4/34.0 cm^-1 residual peaks with prominence 99.1/119.0, above thresholds 37.1/34.1, and are rejected.
+- **Real-spectrum byte stability:** all five reference TIFs have identical SHA-256 hashes before and after the residual-rule change.
 
 ## Verification
 
@@ -96,12 +102,13 @@ The integration test checks:
 - default output goes to the data directory and preflights existing files there
 - missing D-only/G-only spectra fail without leaving TIF/FIG files
 - weak SNR positive spectrum renders as `0.49`
-- three-peak ambiguity is rejected without leaving TIF/FIG files
+- original, D-window, and G-window three-peak spectra are rejected without leaving TIF/FIG files
+- broad overlapping D/G positive spectrum renders as `4.3`
 - 16-character default filename succeeds through deterministic legend wrapping
 - saved FIG opens with `Visible='on'`, `Raman Shift` label, and 2.0 pt curve width
 - all five real reference samples render with the expected ratios and colors
 
-Latest local self-test: `7 tests, 202.917 s, OK`. This is developer self-test evidence, not independent acceptance.
+Latest local self-test: `8 tests, 234.946 s, OK`. This is developer self-test evidence, not independent acceptance.
 
 | Sample | Python/SciPy raw ratio | Reported | Curve pixels within 2 px of reference |
 |---|---:|---:|---:|
@@ -119,5 +126,6 @@ All five MATLAB TIFs are 2470 x 2093 px at 300 dpi with LZW compression. Measure
 - MATLAB and Origin use different text rasterizers; Arial metrics and anti-aliasing can differ slightly even at the same nominal point size.
 - The five reference Y limits, annotation heights, and horizontal legend offsets are calibrated per sample. New spectra use documented fallbacks until more references are available.
 - `20261029-1-a` keeps a safe legend fallback because the exact reference position overlaps the curve in MATLAB's renderer.
-- The three-peak guard is intentionally conservative and scoped to the documented guard bands; materials with genuine extra peaks in those bands require a different model.
+- The residual rule is intentionally conservative. Materials with genuine extra peaks that leave structured residuals require a different model.
+- Legend fallback is deterministic but glyph-width dependent. A 32-character separator-free name was verified through a two-line 18 pt legend; a 64-character name still fails safely with no TIF/FIG. There is no hard character-length guarantee beyond the tested cases.
 - The editable source file is `.fig`; this backend does not create or modify `.opju` projects.

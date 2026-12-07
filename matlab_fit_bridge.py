@@ -12,17 +12,16 @@ import json
 import sys
 
 import numpy as np
-from scipy.signal import find_peaks
+from scipy.signal import find_peaks, peak_widths
 
 from raman_fit import load, recipe_A, sig2
 
 
-GUARD_BANDS = (
-    (1100.0, 1279.999),
-    (1450.001, 1499.999),
-    (1660.001, 1800.0),
-)
 MIN_AMPLITUDE_SNR = 5.0
+ANALYSIS_RANGE = (1000.0, 2000.0)
+RESIDUAL_PROMINENCE_SIGMA = 50.0
+RESIDUAL_PROMINENCE_HEIGHT_FRACTION = 0.05
+RESIDUAL_MIN_WIDTH_CM1 = 5.0
 
 
 def estimate_noise(y):
@@ -68,31 +67,59 @@ def validate_peaks(fit, y):
 
 
 def validate_model_scope(fit, x, y):
-    """Reject a prominent extra peak in the D/G guard bands.
+    """Reject structured residual peaks left by the two-Gaussian model.
 
-    The two-Gaussian model is only used when no additional resolved peak sits
-    between or immediately outside the allowed D and G windows.  The threshold
-    combines a noise floor with a fraction of the smaller target peak, so weak
-    noisy spectra are not rejected merely because random local maxima exist.
+    Raw-spectrum peak positions are intentionally not used: broad overlapping
+    D/G peaks can shift their combined maximum into a former guard band.  Instead,
+    inspect the fitted residual over 1000-2000 cm^-1 and require a locally broad
+    peak whose prominence exceeds both a high noise multiple and a fraction of
+    the smaller target peak.  Narrow noise spikes and broad-peak overlap do not
+    meet this rule, while an unresolved extra Gaussian leaves a wide residual.
     """
+    residual = y - fit["model"](x, *fit["popt"])
+    mask = (x >= ANALYSIS_RANGE[0]) & (x <= ANALYSIS_RANGE[1])
+    xa = x[mask]
+    ra = residual[mask]
+    if len(xa) < 5:
+        raise ValueError("insufficient data in the 1000-2000 cm^-1 analysis range")
+
+    noise = estimate_noise(ra)
     h_min = min(float(fit["popt"][0]), float(fit["popt"][3]))
-    threshold = max(10.0 * estimate_noise(y), 0.2 * h_min, 1e-6 * float(np.ptp(y)))
-    peaks, props = find_peaks(y, prominence=0.0)
+    threshold = max(
+        RESIDUAL_PROMINENCE_SIGMA * noise,
+        RESIDUAL_PROMINENCE_HEIGHT_FRACTION * h_min,
+        1e-6 * float(np.ptp(y)),
+    )
+    peaks, props = find_peaks(ra, prominence=0.0)
     prominences = props["prominences"]
-    for lo, hi in GUARD_BANDS:
-        idx = np.where((x[peaks] >= lo) & (x[peaks] <= hi))[0]
-        if idx.size == 0:
-            continue
-        best = idx[np.argmax(prominences[idx])]
-        if prominences[best] > threshold:
-            raise ValueError(
-                "ambiguous spectrum: prominent extra peak at "
-                f"{x[peaks[best]]:.1f} cm^-1 (prominence {prominences[best]:.3g} "
-                f"> threshold {threshold:.3g}); two-Gaussian D/G attribution is unsafe"
-            )
+    max_prominence = 0.0
+    max_peak_x = np.nan
+    max_width = 0.0
+    if len(peaks):
+        widths = peak_widths(ra, peaks, rel_height=0.5)[0] * float(np.median(np.diff(xa)))
+        structured = widths >= RESIDUAL_MIN_WIDTH_CM1
+        if np.any(structured):
+            idx = np.where(structured)[0]
+            best = idx[np.argmax(prominences[idx])]
+            max_prominence = float(prominences[best])
+            max_peak_x = float(xa[peaks[best]])
+            max_width = float(widths[best])
+            if max_prominence > threshold:
+                raise ValueError(
+                    "ambiguous spectrum: structured residual peak at "
+                    f"{max_peak_x:.1f} cm^-1 (prominence {max_prominence:.3g}, "
+                    f"width {max_width:.3g} cm^-1 > threshold {threshold:.3g}); "
+                    "two-Gaussian D/G attribution is unsafe"
+                )
+
     return {
-        "guard_bands_cm1": [list(band) for band in GUARD_BANDS],
-        "guard_peak_threshold": float(threshold),
+        "analysis_range_cm1": list(ANALYSIS_RANGE),
+        "residual_noise": float(noise),
+        "residual_peak_threshold": float(threshold),
+        "residual_min_width_cm1": RESIDUAL_MIN_WIDTH_CM1,
+        "max_structured_residual_prominence": max_prominence,
+        "max_structured_residual_peak_cm1": max_peak_x,
+        "max_structured_residual_width_cm1": max_width,
     }
 
 
