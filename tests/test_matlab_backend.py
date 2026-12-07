@@ -208,6 +208,41 @@ class MatlabBackendTests(unittest.TestCase):
                 self.assertEqual(sorted(p.name for p in data_dir.iterdir()), [name])
                 self.assertFalse((work_dir / local_data.stem).exists())
 
+    @unittest.skipUnless(EDGE_FIXTURES.is_dir(), "Independent edge fixtures are not available")
+    def test_weak_snr_positive_and_three_peak_rejection(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            out_dir = Path(tmp)
+            weak = render(EDGE_FIXTURES / "edge_weak_snr.txt", "weak", out_dir)
+            self.assertEqual(weak["ratio_sig2"], "0.49")
+            self.assertGreater(weak["peak_validation"]["amplitude_snr_d"], 5.0)
+            self.assertGreater(weak["peak_validation"]["amplitude_snr_g"], 5.0)
+            self.assertTrue((out_dir / "weak.tif").is_file())
+            self.assertTrue((out_dir / "weak.fig").is_file())
+
+            proc = run_matlab(
+                f"addpath({mquote(str(ROOT))}); "
+                f"matlab_raman_plot({mquote(str(EDGE_FIXTURES / 'edge_three_peaks.txt'))},'three',"
+                f"'OutputDir',{mquote(str(out_dir))},"
+                f"'PythonExe',{mquote(sys.executable)},'Force',true);"
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("ambiguous spectrum", proc.stdout + proc.stderr)
+            self.assertIn("1212.0", proc.stdout + proc.stderr)
+            self.assertFalse((out_dir / "three.tif").exists())
+            self.assertFalse((out_dir / "three.fig").exists())
+
+    @unittest.skipUnless(EDGE_FIXTURES.is_dir(), "Independent edge fixtures are not available")
+    def test_long_filename_legend_fallback(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            out_dir = Path(tmp)
+            result = render(EDGE_FIXTURES / "edge_duplicate_x.txt", "edge_duplicate_x", out_dir)
+            self.assertEqual(result["ratio_sig2"], "0.68")
+            self.assertIn("\n", result["legend_text"])
+            self.assertEqual(result["legend_font_size"], 22)
+            self.assertTrue(result["overlap_ok"])
+            self.assertTrue((out_dir / "edge_duplicate_x.tif").is_file())
+            self.assertTrue((out_dir / "edge_duplicate_x.fig").is_file())
+
     @unittest.skipUnless(FIXTURES.is_dir(), "Real Raman fixtures are not available")
     def test_real_reference_samples(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

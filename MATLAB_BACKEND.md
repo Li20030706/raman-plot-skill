@@ -29,6 +29,13 @@ Existing `.tif` or `.fig` files are rejected before fitting. `Force`,true is ava
 
 No fitted curve is drawn.
 
+The bridge applies two explicit scientific guards before rendering:
+
+- a target peak must exceed a numerical noise floor and have fitted amplitude SNR >= 5;
+- a prominent extra peak in the guard bands 1100-1279.999, 1450.001-1499.999, or 1660.001-1800 cm^-1 rejects the spectrum as ambiguous. The prominence threshold is `max(10*noise, 0.2*min(h_D,h_G))`.
+
+These guards retain weak but resolved peaks while rejecting absent peaks and spectra outside the two-Gaussian D/G model.
+
 ## Reference-calibrated style
 
 The user-provided Origin TIFs differ from the older README description. The MATLAB prototype follows the actual TIFs:
@@ -66,6 +73,12 @@ Before export, the renderer hides the legend and `I_D/I_G` text, renders a probe
 - TIFF output is rewritten with LZW compression and 300 dpi metadata.
 - X-title capitalization, per-sample legend offsets, the 2-a annotation height, and the 2.0 pt curve-width property are aligned with the references.
 
+### v4 boundary fixes
+
+- **Weak SNR:** replaced the fixed 10-sigma peak-height cutoff with numerical-floor plus fitted-amplitude SNR validation. The independent weak spectrum now renders as `0.49`.
+- **Three-peak ambiguity:** added explicit guard-band peak detection. `edge_three_peaks.txt` is rejected at 1212 cm^-1 before any TIF/FIG is written.
+- **Long filenames:** legend layout now tries the original text first, then deterministic wraps at `_`/`-`, then font sizes 20/18/16/14 pt. `edge_duplicate_x` succeeds with a two-line 22 pt legend; real reference samples keep their original legend path.
+
 ## Verification
 
 ```bat
@@ -82,10 +95,13 @@ The integration test checks:
 - existing outputs are unchanged when overwrite is attempted
 - default output goes to the data directory and preflights existing files there
 - missing D-only/G-only spectra fail without leaving TIF/FIG files
+- weak SNR positive spectrum renders as `0.49`
+- three-peak ambiguity is rejected without leaving TIF/FIG files
+- 16-character default filename succeeds through deterministic legend wrapping
 - saved FIG opens with `Visible='on'`, `Raman Shift` label, and 2.0 pt curve width
 - all five real reference samples render with the expected ratios and colors
 
-Latest local self-test: `5 tests, 177.664 s, OK`. This is developer self-test evidence, not independent acceptance.
+Latest local self-test: `7 tests, 202.917 s, OK`. This is developer self-test evidence, not independent acceptance.
 
 | Sample | Python/SciPy raw ratio | Reported | Curve pixels within 2 px of reference |
 |---|---:|---:|---:|
@@ -103,4 +119,5 @@ All five MATLAB TIFs are 2470 x 2093 px at 300 dpi with LZW compression. Measure
 - MATLAB and Origin use different text rasterizers; Arial metrics and anti-aliasing can differ slightly even at the same nominal point size.
 - The five reference Y limits, annotation heights, and horizontal legend offsets are calibrated per sample. New spectra use documented fallbacks until more references are available.
 - `20261029-1-a` keeps a safe legend fallback because the exact reference position overlaps the curve in MATLAB's renderer.
+- The three-peak guard is intentionally conservative and scoped to the documented guard bands; materials with genuine extra peaks in those bands require a different model.
 - The editable source file is `.fig`; this backend does not create or modify `.opju` projects.

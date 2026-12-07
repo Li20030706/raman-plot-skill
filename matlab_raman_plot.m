@@ -200,8 +200,8 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
         'FontName', style.font_name, 'FontSize', style.font_size_pt, ...
         'Interpreter', 'none');
     drawnow;
-    [lgd, legendPadRightPx, legendOk] = place_legend_clear( ...
-        fig, lgd, ax, style, workingSizeIn, sampleKey);
+    [lgd, legendPadRightPx, legendOk, legendText, legendFontSize] = ...
+        place_legend_with_fallback(fig, lgd, ax, style, workingSizeIn, sampleKey, outputStem);
     if ~legendOk
         error('ramanMatlab:LegendOverlap', 'No safe legend position was found.');
     end
@@ -291,6 +291,8 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
     result.fit_method = fit.method;
     result.ratio_raw = fit.ratio_raw;
     result.ratio_sig2 = fit.ratio_sig2;
+    result.peak_validation = fit.peak_validation;
+    result.scope_validation = fit.scope_validation;
     result.tif = char(tifPath);
     result.fig = char(figPath);
     result.dpi = [dpiX dpiY];
@@ -299,9 +301,52 @@ function result = matlab_raman_plot(dataFile, outputStem, options)
     result.ink_margins_px = inkMarginsPx;
     result.overlap_ok = overlapOk;
     result.legend_pad_right_px = legendPadRightPx;
+    result.legend_text = legendText;
+    result.legend_font_size = legendFontSize;
     result.overlap_report = overlapReport;
     result.style = style;
     fprintf('MATLAB_RESULT_JSON=%s\n', jsonencode(result));
+end
+
+
+function [lgd, chosenPadPx, ok, chosenText, chosenFontSize] = ...
+        place_legend_with_fallback(fig, lgd, ax, style, workingSizeIn, sampleKey, stem)
+    variants = legend_text_variants(char(stem));
+    fontSizes = [style.font_size_pt, 20, 18, 16, 14];
+    ok = false;
+    chosenPadPx = style.legend_pad_right_in * style.dpi;
+    chosenText = char(stem);
+    chosenFontSize = style.font_size_pt;
+    for fontIdx = 1:numel(fontSizes)
+        for textIdx = 1:numel(variants)
+            lgd.String = variants{textIdx};
+            lgd.FontSize = fontSizes(fontIdx);
+            drawnow;
+            [lgd, chosenPadPx, ok] = place_legend_clear( ...
+                fig, lgd, ax, style, workingSizeIn, sampleKey);
+            if ok
+                chosenText = variants{textIdx};
+                chosenFontSize = fontSizes(fontIdx);
+                return;
+            end
+        end
+    end
+end
+
+
+function variants = legend_text_variants(stem)
+    variants = {stem};
+    separators = regexp(stem, '[_-]');
+    if ~isempty(separators)
+        [~, order] = sort(abs(separators - numel(stem) / 2.0));
+        for k = 1:numel(order)
+            cut = separators(order(k));
+            variants{end+1} = sprintf('%s\n%s', stem(1:cut), stem(cut+1:end)); %#ok<AGROW>
+        end
+    elseif numel(stem) > 14
+        cut = ceil(numel(stem) / 2.0);
+        variants{end+1} = sprintf('%s\n%s', stem(1:cut), stem(cut+1:end)); %#ok<AGROW>
+    end
 end
 
 
