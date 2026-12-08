@@ -1,6 +1,6 @@
-# MATLAB headless backend prototype
+# MATLAB headless backend
 
-This branch adds a headless MATLAB renderer while keeping the existing Python/SciPy fit as the only source of `I_D/I_G`.
+The repository includes a headless MATLAB renderer while keeping the existing Python/SciPy fit as the only source of `I_D/I_G`.
 
 ## Run
 
@@ -34,11 +34,11 @@ The bridge applies two explicit scientific guards before rendering:
 - a target peak must exceed a numerical noise floor and have fitted amplitude SNR >= 5;
 - after fitting, the 1000-2000 cm^-1 residual is scanned for structured local peaks. A residual peak rejects the spectrum when its width is at least 5 cm^-1 and its prominence exceeds `max(50*residual_noise, 0.05*min(h_D,h_G), 1e-6*data_span)`.
 
-The residual rule replaces raw-spectrum guard bands. It retains broad overlapping D/G peaks and weak noisy spectra while rejecting unresolved extra peaks anywhere in the analysis interval, including inside the D and G windows.
+The residual rule replaces raw-spectrum guard bands. It retains broad overlapping D/G peaks and weak noisy spectra while rejecting unresolved extra peaks anywhere in the analysis interval, including inside the D and G windows. It does not promise detection of shoulder components that have no independent local maximum.
 
 ## Reference-calibrated style
 
-The user-provided Origin TIFs differ from the older README description. The MATLAB prototype follows the actual TIFs:
+The user-provided Origin TIFs differ from the older Origin-script style. The MATLAB backend follows the actual TIFs:
 
 | Item | Calibrated value |
 |---|---|
@@ -76,11 +76,12 @@ Before export, the renderer hides the legend and `I_D/I_G` text, renders a probe
 ### v4 boundary fixes
 
 - **Weak SNR:** replaced the fixed 10-sigma peak-height cutoff with numerical-floor plus fitted-amplitude SNR validation. The independent weak spectrum now renders as `0.49`.
-- **Three-peak ambiguity:** added residual-structure detection. `edge_three_peaks.txt` is rejected at 1205 cm^-1 before any TIF/FIG is written.
+- **Three-peak ambiguity:** added raw-spectrum guard-band detection. `edge_three_peaks.txt` was rejected at 1212 cm^-1 before any TIF/FIG was written.
 - **Long filenames:** legend layout now tries the original text first, then deterministic wraps at `_`/`-`, then font sizes 20/18/16/14 pt. `edge_duplicate_x` succeeds with a two-line 22 pt legend; real reference samples keep their original legend path.
 
 ### v5 residual-rule fixes
 
+- **Residual-structure replacement:** replaced the v4 raw-spectrum guard bands with fitted-residual scanning. `edge_three_peaks.txt` is now rejected at its 1205 cm^-1 residual peak.
 - **Broad D/G overlap:** the valid wide-D spectrum now renders `I_D/I_G=4.3`. Its largest structured residual prominence is 142 versus a 1249 threshold.
 - **Inside-window three peaks:** D-window and G-window extra peaks leave 35.4/34.0 cm^-1 residual peaks with prominence 99.1/119.0, above thresholds 37.1/34.1, and are rejected.
 - **Real-spectrum byte stability:** all five reference TIFs have identical SHA-256 hashes before and after the residual-rule change.
@@ -110,7 +111,7 @@ The integration test checks:
 
 Latest local self-test: `8 tests, 234.946 s, OK`. This is developer self-test evidence, not independent acceptance.
 
-| Sample | Python/SciPy raw ratio | Reported | Curve pixels within 2 px of reference |
+| Sample | Python/SciPy raw ratio | Reported | Approx. reference curve pixels within 2 px |
 |---|---:|---:|---:|
 | 20261023-1-a | 0.678963 | 0.68 | 98.2% |
 | 20261023-1-b | 0.664138 | 0.66 | 97.0% |
@@ -118,14 +119,16 @@ Latest local self-test: `8 tests, 234.946 s, OK`. This is developer self-test ev
 | 20261029-1-b | 0.900151 | 0.90 | 97.9% |
 | 20261029-2-a | 0.416281 | 0.42 | 98.1% |
 
-All five MATLAB TIFs are 2470 x 2093 px at 300 dpi with LZW compression. Measured ink margins are `[25, 3, 10, 9]` px (left, top, right, bottom), versus `[25, 4, 11, 9]` px in the references. Legend right edges match exactly for four samples; `20261029-1-a` uses a safe fallback 15 px left of the reference to avoid curve overlap. The no-reference sample `20261029-2-b` also renders successfully with `I_D/I_G=0.55`.
+Proximity values are approximate: each reference exact-core-color mask pixel is counted when its nearest Euclidean distance to the MATLAB exact-core-color mask is <= 2 px. Independent reruns may differ slightly.
+
+All five MATLAB TIFs are 2470 x 2093 px at 300 dpi with LZW compression. Measured ink margins are `[25, 3, 10, 9]` px (left, top, right, bottom), versus `[26, 4, 11, 9]` px in the references. Legend right edges match exactly for four samples; `20261029-1-a` uses a safe fallback 15 px left of the reference to avoid curve overlap. The no-reference sample `20261029-2-b` also renders successfully with `I_D/I_G=0.55`.
 
 ## Current limitations
 
-- Pixel-level acceptance is pending independent review by `Raman 验收`.
+- Independent acceptance v6 passed for the current two-Gaussian + structured-residual scope; the remaining boundaries below still apply.
 - MATLAB and Origin use different text rasterizers; Arial metrics and anti-aliasing can differ slightly even at the same nominal point size.
 - The five reference Y limits, annotation heights, and horizontal legend offsets are calibrated per sample. New spectra use documented fallbacks until more references are available.
 - `20261029-1-a` keeps a safe legend fallback because the exact reference position overlaps the curve in MATLAB's renderer.
-- The residual rule is intentionally conservative. Materials with genuine extra peaks that leave structured residuals require a different model.
+- The residual rule is intentionally conservative and does not promise detection of shoulder components without an independent local maximum. Materials with genuine extra peaks that leave structured residuals require a different model.
 - Legend fallback is deterministic but glyph-width dependent. A 32-character separator-free name was verified through a two-line 18 pt legend; a 64-character name still fails safely with no TIF/FIG. There is no hard character-length guarantee beyond the tested cases.
 - The editable source file is `.fig`; this backend does not create or modify `.opju` projects.
