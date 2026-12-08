@@ -28,7 +28,7 @@
 
 | 需求 | Python + Origin COM | Headless MATLAB |
 |---|---|---|
-| 运行环境 | Windows + 已打开的 OriginPro 2021 | Windows/Linux 服务器 + MATLAB R2026a（已测试） |
+| 运行环境 | Windows + 已打开的 OriginPro 2021 | Windows 已测试；Linux 未实测（代码含非 Windows 分支） |
 | 是否需要 Origin | 是 | 否 |
 | 是否需要 Python/SciPy | 是 | 是，拟合由 Python/SciPy 完成 |
 | 可编辑源文件 | `.opju` | `.fig` |
@@ -64,6 +64,8 @@
 | Python | 3.9+ | 3.9+ |
 | Python 包 | `pywin32 numpy scipy Pillow` | `numpy scipy`；测试/预览另需 `Pillow` |
 | 系统 | Windows | 已测试 Windows；headless 调用不依赖桌面交互 |
+
+运行拟合桥接需要 Python 3.9+；完整测试套件需要 Python 3.10+（测试使用 `TemporaryDirectory(ignore_cleanup_errors=True)`）。
 
 Origin 路径必须先手动打开 Origin。脚本用 `win32com.client.Dispatch("Origin.ApplicationSI")` 连接正在运行的实例，不会自己启动隐藏进程。
 
@@ -130,6 +132,7 @@ MATLAB 参数：
 | `XLim` | `[1000 2000]` | X 轴范围 |
 | `YLim` | 自动/样例校准 | 可显式覆盖 |
 | `ColorIndex` | 自动/样例校准 | 参考色板索引 1–3 |
+| `StyleSpec` | `matlab_style_spec.json` | 自定义样式 JSON 文件路径 |
 | `Force` | `false` | 仅显式 `true` 时允许覆盖已有 TIF/FIG |
 
 覆盖保护：拟合前检查 TIF 和 FIG；任一已存在且未显式 `Force`,true，都会停止并不产生半成品。

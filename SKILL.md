@@ -25,7 +25,7 @@ description: "绘制碳材料拉曼单谱（D 带 / G 带，1000–2000 cm⁻¹�
 | 后端 | 环境 | 输出 | 适用场景 |
 |---|---|---|---|
 | **Python + Origin COM** | Windows；OriginPro 2021 已打开且可见；`pywin32 numpy scipy Pillow` | 300 dpi `.tif` + `.opju` | 本机交互、继续在 Origin 中微调 |
-| **Headless MATLAB** | MATLAB R2026a（已测试）；Python 3.9+ + `numpy scipy`；无需 Origin | 300 dpi `.tif` + `.fig` | 无界面服务器、批量自动出图 |
+| **Headless MATLAB** | Windows + MATLAB R2026a 已测试；Linux 未实测；Python 3.9+（运行）/3.10+（测试）+ `numpy scipy`；无需 Origin | 300 dpi `.tif` + `.fig` | 无界面服务器、批量自动出图 |
 
 - 两条路径共用 `raman_fit.recipe_A` 和 `raman_fit.sig2`，拟合口径一致。
 - MATLAB 只负责绘图；拟合通过 `matlab_fit_bridge.py` 调用现有 Python/SciPy。
@@ -73,6 +73,7 @@ matlab_raman_plot('C:\path\to\20261023-1-a.txt')
 | `XLim` | `[1000 2000]` | X 轴范围 |
 | `YLim` | 自动/样例校准 | 可显式覆盖 |
 | `ColorIndex` | 自动/样例校准 | 参考色板索引 1–3 |
+| `StyleSpec` | `matlab_style_spec.json` | 自定义样式 JSON 文件路径 |
 | `Force` | `false` | 仅显式 `true` 时允许覆盖已有 TIF/FIG |
 
 MATLAB 使用 base MATLAB 的 `exportgraphics`、`savefig`，无需额外工具箱。完整样式、阈值和边界见 `MATLAB_BACKEND.md`。
@@ -163,7 +164,7 @@ op.trim_page(margin=150)   # 设备单位 1/600 in
 ### 依赖与调用
 
 - MATLAB R2026a（已测试），base MATLAB 即可。
-- Python 3.9+，`numpy scipy`；Pillow 仅测试/预览需要。
+- Python 3.9+（运行）/3.10+（测试），`numpy scipy`；Pillow 仅测试/预览需要。
 - 使用 `matlab -batch` headless 调用，不依赖 Origin 或桌面交互。
 
 ### 输出与覆盖保护
