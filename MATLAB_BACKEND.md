@@ -1,6 +1,6 @@
-# MATLAB headless backend prototype
+# MATLAB headless backend
 
-This branch adds a headless MATLAB renderer while keeping the existing Python/SciPy fit as the only source of `I_D/I_G`.
+The repository includes a headless MATLAB renderer while keeping the existing Python/SciPy fit as the only source of `I_D/I_G`.
 
 ## Run
 
@@ -38,7 +38,7 @@ The residual rule replaces raw-spectrum guard bands. It retains broad overlappin
 
 ## Reference-calibrated style
 
-The user-provided Origin TIFs differ from the older README description. The MATLAB prototype follows the actual TIFs:
+The user-provided Origin TIFs differ from the older Origin-script style. The MATLAB backend follows the actual TIFs:
 
 | Item | Calibrated value |
 |---|---|
@@ -122,7 +122,7 @@ All five MATLAB TIFs are 2470 x 2093 px at 300 dpi with LZW compression. Measure
 
 ## Current limitations
 
-- Pixel-level acceptance is pending independent review by `Raman 验收`.
+- Independent acceptance v6 passed for the current two-Gaussian + structured-residual scope; the remaining boundaries below still apply.
 - MATLAB and Origin use different text rasterizers; Arial metrics and anti-aliasing can differ slightly even at the same nominal point size.
 - The five reference Y limits, annotation heights, and horizontal legend offsets are calibrated per sample. New spectra use documented fallbacks until more references are available.
 - `20261029-1-a` keeps a safe legend fallback because the exact reference position overlaps the curve in MATLAB's renderer.
